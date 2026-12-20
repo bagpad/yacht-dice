@@ -181,6 +181,40 @@ button.die:disabled{cursor:default}
 [data-lp]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .adot{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--brass);vertical-align:middle;margin-left:6px;opacity:.8}
 </style>
+<style>
+.sc{background:var(--paper);border-radius:30px;overflow:hidden;color:var(--ink);font-variant-numeric:tabular-nums;box-shadow:0 1px 2px rgba(0,0,0,.2),0 24px 48px -20px rgba(0,0,0,.6)}
+.sc .g{display:grid}
+.sc .g>div{display:flex;align-items:center;min-height:44px;padding:0 10px}
+.sc .row+.row>div{border-top:1px solid var(--rule)}
+.sc .n{gap:10px;font-size:15px;font-weight:600}
+.sc .n small{display:block;font-size:11px;font-weight:400;color:var(--pencil);line-height:1.2}
+.sc .ic{width:18px;height:18px;flex:none}.sc .ic rect{fill:var(--ink)}.sc .ic circle{fill:var(--paper)}
+.sc .c{justify-content:center;font-size:18px;font-weight:600;border-left:1px solid var(--rule)}
+.sc .c.me{background:var(--wine);color:#f6f2ec;border-left-color:transparent}
+.sc .row+.row>.c.me{border-top-color:rgba(255,255,255,.12)}
+.sc .hd>div{min-height:70px;border:0}
+.sc .rd{flex-direction:column;align-items:flex-start!important;justify-content:center}
+.sc .rd small{font-size:12px;color:var(--pencil)}
+.sc .rd b{font-size:30px;font-weight:700;line-height:1.05}.sc .rd i{font-style:normal;font-size:17px;color:var(--pencil);font-weight:500}
+.sc .pl{flex-direction:column;gap:3px;padding:0 4px!important}
+.sc .pl .av{width:30px;height:30px;font-size:13px}
+.sc .nmx{font-size:11px;font-weight:600;color:var(--pencil);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc .pl.on .nmx{color:var(--wine)}
+.sc .dk{background:var(--ink);color:#f6f2ec}
+.sc .dk>div{min-height:32px;border-left-color:#3a3133}
+.sc .lb{font-size:13px;font-weight:600}
+.sc .two{flex-direction:column;align-items:flex-start;justify-content:center;line-height:1.55;min-height:58px!important;font-size:13px}
+.sc .c.two{align-items:center;font-weight:500}
+.sc .g>.lb.two{align-items:flex-start}
+.sc .dot{border-top:1px dotted #8a7f78;padding-top:1px}
+.sc .mu{color:#8a7f78}.sc .bn{color:var(--brass);font-weight:700}
+.sc .note{font-size:11px;color:var(--pencil);padding:6px 12px;background:#efe9e2}
+.sc .gp{height:8px;background:#e9e1da}
+.sc .tot>div{min-height:56px}.sc .tot .c{font-size:24px;font-weight:700}.sc .tot .lb{font-size:15px}
+.sc .pot{min-width:44px;height:32px;border-radius:999px;font:500 17px/1 var(--f);font-variant-numeric:tabular-nums;color:rgba(246,242,236,.6)}
+.sc .pot.z{color:rgba(246,242,236,.32)}
+.sc .pot.sel{background:#f6f2ec;color:var(--wine);font-weight:700}
+</style>
 <div id="stage"></div>
 </main>
 <input id="cx" class="cx" hidden autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="입력">
@@ -465,12 +499,22 @@ function cell(i,c){
   return '<td class="'+(turnCol?'hl ':'')+'e"></td>';
 }
 function scorecard(){
-  const n=nP(),ix=[...Array(n).keys()],T=ix.map(i=>totals(S.scores[i]||{}));
-  const th=ix.map(i=>'<th class="'+(S.status==='playing'&&S.turn===i?'on':'')+'" scope="col">'+esc(pName(i))+(i===myIdx?'<br><span class="tag">나</span>':'')+'</th>').join('');
-  const rows=l=>l.map(c=>'<tr><td><span class="nm">'+miniFace(c.face)+'<span><b>'+c.name+'</b><small>'+c.hint+'</small></span></span></td>'+ix.map(i=>cell(i,c)).join('')+'</tr>').join('');
-  return '<div class="paper score"><table class="sb"><thead><tr><th scope="col">항목</th>'+th+'</tr></thead><tbody>'+rows(UPPER)+
-    '<tr class="mid"><td style="padding-left:12px">소계 · 63 이상 +35</td>'+T.map(t=>'<td>'+(t.bonus?'<span class="bonus">+35</span>':t.up+'/63')+'</td>').join('')+'</tr>'+
-    rows(LOWER)+'<tr class="tot"><td style="padding-left:14px">총점</td>'+T.map(t=>'<td>'+t.total+'</td>').join('')+'</tr></tbody></table></div>';
+  const n=nP(),ix=[...Array(n).keys()],T=ix.map(i=>totals(S.scores[i]||{})),play=S.status==='playing';
+  const on=i=>play&&S.turn===i;
+  const cols='style="grid-template-columns:minmax(0,1fr) repeat('+n+',64px)"';
+  const icon=v=>'<svg class="ic" viewBox="0 0 100 100" aria-hidden="true"><rect x="4" y="4" width="92" height="92" rx="18"/>'+(v?(PIPS[v]||[]).map(p=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="10"/>').join(''):'<circle cx="28" cy="28" r="9"/><circle cx="72" cy="28" r="9"/><circle cx="50" cy="50" r="9"/><circle cx="28" cy="72" r="9"/><circle cx="72" cy="72" r="9"/>')+'</svg>';
+  const cell=(i,c)=>{
+    const v=(S.scores[i]||{})[c.id],cl='c'+(on(i)?' me':'');
+    if(v!=null)return '<div class="'+cl+'">'+(v|0)+'</div>';
+    if(i===myIdx&&myTurn()&&S.rolls>=1){const p=c.fn(S.dice);return '<div class="'+cl+' open"><button class="pot'+(sel===c.id?' sel':'')+(p?'':' z')+'" data-act="choose" data-cat="'+c.id+'" aria-label="'+c.name+' '+p+'점">'+p+'</button></div>'}
+    return '<div class="'+cl+'"></div>';
+  };
+  const rows=l=>l.map(c=>'<div class="g row" '+cols+'><div class="n">'+icon(c.face)+'<span>'+c.name+'<small>'+c.hint+'</small></span></div>'+ix.map(i=>cell(i,c)).join('')+'</div>').join('');
+  const head='<div class="g hd" '+cols+'><div class="rd"><small>라운드</small><b>'+(S.status==='done'?12:roundNo())+'<i> / 12</i></b></div>'+ix.map(i=>'<div class="c pl'+(on(i)?' on':'')+'"><span class="av'+(i?' b':'')+'">'+esc(pName(i).slice(0,1))+'</span><span class="nmx">'+esc(pName(i))+(i===myIdx?' · 나':'')+'</span></div>').join('')+'</div>';
+  const bar=t=>'<div class="g dk" '+cols+'><div class="lb">'+t+'</div>'+ix.map(()=>'<div class="c"></div>').join('')+'</div>';
+  const sub='<div class="g dk sub" '+cols+'><div class="lb two"><span>소계</span><span class="dot">+35 보너스</span></div>'+T.map(t=>'<div class="c two"><span>'+t.up+'/63</span><span class="'+(t.bonus?'bn':'mu')+'">'+(t.bonus?'+35':'—')+'</span></div>').join('')+'</div><div class="note">윗칸 합이 63점 이상이면 +35</div>';
+  const tot='<div class="g dk tot" '+cols+'><div class="lb">총점</div>'+T.map((t,i)=>'<div class="c'+(on(i)?' me':'')+'">'+t.total+'</div>').join('')+'</div>';
+  return '<div class="sc">'+head+bar('윗칸')+rows(UPPER)+sub+'<div class="gp"></div>'+rows(LOWER.slice(0,1))+'<div class="gp"></div>'+rows(LOWER.slice(1))+tot+'</div>';
 }
 function viewGame(){
   const me=myTurn(),done=S.status==='done';
