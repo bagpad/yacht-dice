@@ -363,20 +363,24 @@ function openRoom(c,isNew){
   client=mqtt.connect(BROKER,{clientId:'yd_'+me+'_'+genCode(),clean:true,keepalive:30,reconnectPeriod:2000,connectTimeout:10000});
   client.on('connect',()=>{
     linked=true;
-    client.subscribe([TOP+c+'/state',TOP+c+'/hb'],{qos:1},()=>{
+    client.subscribe([TOP+c+'/state',TOP+c+'/hb',TOP+c+'/req'],{qos:1},()=>{
       clearTimeout(waitT);
-      waitT=setTimeout(()=>{if(!gotRetained&&!S)onState(null,isNew)},isNew?600:4000);
+      if(isNew){waitT=setTimeout(()=>{if(!gotRetained&&!S)onState(null,true)},800);return}
+      const ask=()=>{if(!S&&client&&client.connected)client.publish(TOP+c+'/req',JSON.stringify({id:me}))};
+      waitT=setTimeout(()=>{if(S)return;ask();setNet('info','방장을 찾는 중이에요…');render();
+        waitT=setTimeout(()=>{if(S)return;ask();setNet('err','방을 아직 못 찾았어요. 방장이 이 방 화면을 열어 두면 자동으로 들어가져요. 계속 안 되면 방장에게 새 링크를 받아 주세요.');render()},10000)},2500);
     });
-    hb();if(S)setNet('','');render();
+    hb();if(S){setNet('','');if(mode==='host')client.publish(TOP+c+'/state',JSON.stringify(S),{qos:1,retain:true})}render();
   });
   client.on('message',(t,p)=>{
     if(t.endsWith('/hb')){try{const h=JSON.parse(p.toString());if(h&&h.id&&h.id!==me){const was=online(1-myIdx);here[h.id]=Date.now();if(!was)render()}}catch(e){}return}
+    if(t.endsWith('/req')){if(mode==='host'&&S&&client)client.publish(TOP+code+'/state',JSON.stringify(S),{qos:1,retain:true});return}
     gotRetained=true;clearTimeout(waitT);onState(p.toString(),false);
   });
   client.on('reconnect',()=>{setNet('info','다시 연결하는 중…');render()});
   client.on('offline',()=>{linked=false;setNet('info','연결이 끊겼어요. 다시 연결하는 중…');render()});
   client.on('error',e=>{try{console.log('mqtt error',e&&e.message,e&&e.stack)}catch(x){}});
-  clearInterval(hbT);hbT=setInterval(()=>{if(document.visibilityState==='visible')hb();if(S)render()},8000);
+  clearInterval(hbT);let tick=0;hbT=setInterval(()=>{if(document.visibilityState==='visible'){hb();if(mode==='host'&&S&&linked&&++tick%3===0)client.publish(TOP+code+'/state',JSON.stringify(S),{qos:1,retain:true})}if(S)render()},8000);
   try{history.replaceState(null,'',location.pathname+'?room='+c)}catch(e){}
 }
 function leaveRoom(keep){
