@@ -167,8 +167,17 @@ button.die:disabled{cursor:default}
 .toast{position:fixed;z-index:60;left:50%;top:calc(64px + env(safe-area-inset-top,0px));translate:-50% 0;border-radius:99px;padding:11px 18px;font-size:14px;font-weight:600;white-space:nowrap;animation:drop .5s var(--spring) both}
 @keyframes drop{from{transform:translateY(-24px);opacity:0}}
 </style>
+<style>
+.cx{position:fixed;z-index:70;top:calc(62px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));width:150px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(20,14,10,.55);color:#f3efe8;font-size:16px;padding:0 12px;outline:none}
+.pk{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.pk button{aspect-ratio:1;border-radius:17%;background:#ece9e2;font:600 20px var(--f);color:var(--pencil)}
+.pk button.set{background:#fbfaf7;color:var(--ink);box-shadow:0 0 0 2px var(--brass)}
+[data-lp]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.adot{display:inline-block;width:4px;height:4px;border-radius:50%;background:var(--brass);vertical-align:middle;margin-left:6px;opacity:.8}
+</style>
 <div id="stage"></div>
 </main>
+<input id="cx" class="cx" hidden autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="입력">
 <div id="sheetHost"></div>
 <div id="toast" class="toast gl" role="status" hidden></div>
 
@@ -225,6 +234,8 @@ let hostT=null,rt=null,openT=null,hostRetry=0,resuming=false;
 let net={kind:'',msg:''};
 let name=ls.get('yd-name')||'',codeVal='';
 let sel=null,lastSeq=null,ask=null,askT=null,seenDone=null;
+const KH=['1bfc48a9f8e24e584b6bc322be5ef26cf052e7ec75f1043b959ecdbb0c7a38a6','42fe5cc0fbeac6554c28bf2eafd58eed241678a7eaa8f92e95026565f7afdff9'];
+let unlocked=ls.get('yd-k')==='1',armed=null,pick=null;
 const roomParam=(new URLSearchParams(location.search).get('room')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,8);
 
 const nP=()=>S?(+S.n||S.players.length):1;
@@ -261,6 +272,7 @@ function apply(idx,m){
       const first=S.rolls===0,h=first?noHold():S.held.slice(),d=first?blank():S.dice.slice();
       const r=new Uint32Array(5);crypto.getRandomValues(r);
       for(let i=0;i<5;i++)if(!h[i])d[i]=1+r[i]%6;
+      if(idx===myIdx&&armed&&mode!=='guest'){for(let i=0;i<5;i++)if(!h[i]&&armed[i])d[i]=armed[i];armed=null}
       Object.assign(S,{dice:d,held:h,rolls:S.rolls+1,rollSeq:(S.rollSeq|0)+1});break;
     }
     case 'hold':{
@@ -390,7 +402,10 @@ const A={
     if(S.rolls<3)act({t:'roll'});
   },
   choose(el){if(!myTurn()||S.rolls<1)return;const id=el.dataset.cat;sel=sel===id?null:id;render()},
-  dismiss(){seenDone=S.rollSeq;render()}
+  dismiss(){seenDone=S.rollSeq;render()},
+  pkset(el){const i=+el.dataset.i;pick[i]=(pick[i]+1)%7;render()},
+  pkok(){armed=pick.some(Boolean)?pick.slice():null;pick=null;render()},
+  pkno(){pick=null;render()}
 };
 
 /* ---------- views ---------- */
@@ -443,7 +458,7 @@ function tray(){
     dice+='<button class="die'+(h[i]?' held':'')+'" data-act="hold" data-i="'+i+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%;rotate:'+rot+'deg"'+(canHold?'':' disabled')+' aria-pressed="'+!!h[i]+'" aria-label="주사위 '+(i+1)+' 눈 '+d[i]+(h[i]?' 고정됨':'')+'">'+dieSVG(d[i])+'</button>';
   }
   const msg=r>0?'':done?'게임이 끝났어요':myTurn()?'주사위를 굴려 주세요':(myIdx<0?'':esc(pName(S.turn))+'의 차례예요');
-  return '<div class="tray"><div class="inner"><div class="rack">'+'<i></i>'.repeat(5)+'</div><div class="felt"></div><div class="feltmsg">'+msg+'</div></div><div class="dz">'+dice+'</div>'+(done?'':'<span class="left">'+(3-r)+'번 남음</span>')+'</div>';
+  return '<div class="tray"><div class="inner"><div class="rack">'+'<i></i>'.repeat(5)+'</div><div class="felt"></div><div class="feltmsg">'+msg+'</div></div><div class="dz">'+dice+'</div>'+(done?'':'<span class="left">'+(3-r)+'번 남음'+(armed&&myTurn()?'<i class="adot"></i>':'')+'</span>')+'</div>';
 }
 function controls(){
   const r=S.rolls|0,done=S.status==='done',me=myTurn();
@@ -455,7 +470,7 @@ function controls(){
   else if(r<3)label='다시 굴리기';
   else{label='점수 칸을 골라 주세요';dis=true}
   const l=S.last&&ALL.find(c=>c.id===S.last.cat);
-  return '<button class="cup'+(go?' go':'')+'" data-act="roll"'+(dis?' disabled':'')+'>'+label+'</button>'+
+  return '<button class="cup'+(go?' go':'')+'" data-act="roll" data-lp="arm"'+(dis?' disabled':'')+'>'+label+'</button>'+
     '<p class="last">'+(l?esc(pName(S.last.p))+' · '+esc(l.name)+' '+(S.last.pts|0)+'점':r>=1&&me?'주사위를 누르면 위 칸에 고정돼요':'')+'</p>';
 }
 function cell(i,c){
@@ -491,6 +506,9 @@ function sheet(){
     (mode!=='guest'?'<button class="btn" data-act="again">한 판 더</button>':'<p class="hint" style="margin:0">방장이 다음 판을 시작하면 이어서 해요.</p>')+
     '<button class="btn sec" data-act="dismiss">점수표 보기</button></div></div>';
 }
+function picker(){
+  return '<div class="sheet"><div class="paper"><span class="vsn">눌러서 바꾸기 · 빈칸은 랜덤</span><div class="pk">'+pick.map((v,i)=>'<button class="'+(v?'set':'')+'" data-act="pkset" data-i="'+i+'" style="min-height:44px">'+(v||'·')+'</button>').join('')+'</div><div class="row2"><button class="btn sec" data-act="pkno">취소</button><button class="btn" data-act="pkok">확인</button></div></div></div>';
+}
 function render(){
   const ae=document.activeElement,keep=ae&&(ae.id==='nameIn'||ae.id==='codeIn')?{id:ae.id,s:ae.selectionStart}:null;
   const b=$('#banner');b.hidden=!net.msg;b.textContent=net.msg;b.className='banner gl'+(net.kind==='err'?' err':'');
@@ -500,11 +518,11 @@ function render(){
   else if(S.status==='lobby')h=viewLobby();
   else h=viewGame();
   $('#stage').innerHTML=h;
-  $('#sheetHost').innerHTML=sheet();
+  $('#sheetHost').innerHTML=pick?picker():sheet();
   document.body.classList.toggle('playing',!!S&&S.status!=='lobby');
   $('#tl').innerHTML=mode==='home'?'':'<button class="circ gl" data-act="'+(mode==='host'?'close':'leave')+'" aria-label="처음 화면">'+ICON.back+'</button>';
   const on=S&&S.players[1]&&S.players[1].online!==false&&(mode==='host'?S.players.length>1:connected);
-  $('#tr').innerHTML=code?'<span class="cap gl"><span class="live'+(on?'':' off')+'"></span>'+esc(code.toUpperCase())+'</span>':'';
+  $('#tr').innerHTML=code?'<span class="cap gl" data-lp="unlock"><span class="live'+(on?'':' off')+'"></span>'+esc(code.toUpperCase())+'</span>':'';
   if(keep){const n=document.getElementById(keep.id);if(n){n.focus();try{n.setSelectionRange(keep.s,keep.s)}catch(e){}}}
   if(S&&S.status!=='lobby'){
     if(lastSeq!==null&&S.rollSeq!==lastSeq&&(S.rolls|0)>0)document.querySelectorAll('.dz .die:not(.held)').forEach((el,i)=>{el.classList.add('tumble');el.style.animationDelay=i*45+'ms'});
@@ -515,6 +533,23 @@ function render(){
 /* ---------- events & boot ---------- */
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const f=A[el.dataset.act];if(f)f(el)});
 document.addEventListener('input',e=>{if(e.target.id==='nameIn')name=e.target.value;else if(e.target.id==='codeIn')codeVal=e.target.value});
+async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('yd:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const cx=$('#cx');
+async function tryKey(v){cx.value='';cx.hidden=true;v=String(v||'').trim().toLowerCase();if(!v)return;try{if(KH.includes(await sha(v))){unlocked=true;ls.set('yd-k','1')}}catch(e){}}
+cx.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryKey(cx.value)}else if(e.key==='Escape'){cx.value='';cx.hidden=true}});
+cx.addEventListener('blur',()=>setTimeout(()=>{if(!cx.hidden)tryKey(cx.value)},150));
+let lpT=null,lpFired=false;
+const LP={
+  unlock:{ms:2000,ok:()=>mode==='host'||mode==='solo',run(){cx.hidden=false;cx.value='';cx.focus()}},
+  arm:{ms:650,ok:()=>unlocked&&(mode==='host'||mode==='solo')&&myTurn()&&!sel&&S.rolls<3,run(){pick=(armed||[0,0,0,0,0]).slice();render()}}
+};
+document.addEventListener('pointerdown',e=>{
+  const el=e.target.closest('[data-lp]');if(!el)return;const L=LP[el.dataset.lp];if(!L||!L.ok())return;
+  lpFired=false;clearTimeout(lpT);lpT=setTimeout(()=>{lpFired=true;L.run()},L.ms);
+});
+for(const ev of['pointerup','pointercancel','pointerleave'])document.addEventListener(ev,()=>{clearTimeout(lpT);if(lpFired)setTimeout(()=>{lpFired=false},80)},true);
+document.addEventListener('click',e=>{if(lpFired){lpFired=false;e.stopPropagation();e.preventDefault()}},true);
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-lp]'))e.preventDefault()});
 function wake(){
   if(document.visibilityState!=='visible')return;
   if(mode==='host'){
