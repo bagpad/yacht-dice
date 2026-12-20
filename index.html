@@ -235,6 +235,7 @@ let net={kind:'',msg:''};
 let name=ls.get('yd-name')||'',codeVal='';
 let sel=null,lastSeq=null,ask=null,askT=null,seenDone=null;
 const KH=['1bfc48a9f8e24e584b6bc322be5ef26cf052e7ec75f1043b959ecdbb0c7a38a6','42fe5cc0fbeac6554c28bf2eafd58eed241678a7eaa8f92e95026565f7afdff9'];
+let lastSheet='';
 let unlocked=ls.get('yd-k')==='1',armed=null,pick=null;
 const roomParam=(new URLSearchParams(location.search).get('room')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,8);
 
@@ -403,7 +404,7 @@ const A={
   },
   choose(el){if(!myTurn()||S.rolls<1)return;const id=el.dataset.cat;sel=sel===id?null:id;render()},
   dismiss(){seenDone=S.rollSeq;render()},
-  pkset(el){const i=+el.dataset.i;pick[i]=(pick[i]+1)%7;render()},
+  pkset(el){const i=+el.dataset.i;pick[i]=(pick[i]+1)%7;el.textContent=pick[i]||'·';el.classList.toggle('set',!!pick[i])},
   pkok(){armed=pick.some(Boolean)?pick.slice():null;pick=null;render()},
   pkno(){pick=null;render()}
 };
@@ -518,7 +519,7 @@ function render(){
   else if(S.status==='lobby')h=viewLobby();
   else h=viewGame();
   $('#stage').innerHTML=h;
-  $('#sheetHost').innerHTML=pick?picker():sheet();
+  {const sh=pick?picker():sheet();if(sh!==lastSheet){$('#sheetHost').innerHTML=sh;lastSheet=sh}}
   document.body.classList.toggle('playing',!!S&&S.status!=='lobby');
   $('#tl').innerHTML=mode==='home'?'':'<button class="circ gl" data-act="'+(mode==='host'?'close':'leave')+'" aria-label="처음 화면">'+ICON.back+'</button>';
   const on=S&&S.players[1]&&S.players[1].online!==false&&(mode==='host'?S.players.length>1:connected);
