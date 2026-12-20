@@ -235,7 +235,7 @@ function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;t.style.ani
 const setNet=(kind,msg)=>{net={kind,msg}};
 function getGid(){let g=ls.get('yd-gid');if(!g){g='g'+genCode()+genCode();ls.set('yd-gid',g)}return g}
 function savedHost(){try{const v=JSON.parse(ls.get('yd-host2')||'null');return v&&v.code&&v.state&&Array.isArray(v.state.players)?v:null}catch(e){return null}}
-function persist(){if(mode==='host')ls.set('yd-host2',JSON.stringify({code,state:S,gid:gGid}))}
+function persist(){if(mode==='host')ls.set('yd-host2',JSON.stringify({code,state:S,gid:gGid,t:Date.now()}))}
 
 /* ---------- engine (host or solo owns S) ---------- */
 function newLobby(){return {status:'lobby',players:[{name:clean(name)||'방장',online:true}],n:1,turn:0,starter:0,rolls:0,dice:blank(),held:noHold(),scores:[{}],rollSeq:0,last:null}}
@@ -298,8 +298,8 @@ function openHost(){
   p.on('error',e=>{
     if(peer!==p)return;
     if(e.type==='unavailable-id'){
-      if(resuming&&hostRetry<10){hostRetry++;setNet('info','이전 연결이 정리되길 기다리는 중… ('+hostRetry+'/10)');render();hostT=setTimeout(openHost,3000)}
-      else{code=genCode();resuming=false;hostRetry=0;if(S.players[1]){S.players[1].online=false;gGid=''}persist();openHost()}
+      hostRetry++;setNet('info','방을 다시 여는 중이에요… 코드는 그대로예요');render();
+      hostT=setTimeout(openHost,Math.min(1500+hostRetry*1000,6000));
     }else if(['network','server-error','socket-error','socket-closed'].includes(e.type)){setNet('info','연결이 불안정해요. 다시 시도하는 중…');render();hostT=setTimeout(openHost,3000)}
     else{setNet('err','연결 오류가 생겼어요 ('+e.type+'). 새로고침 후 이어하기를 눌러 주세요.');render()}
   });
@@ -515,10 +515,22 @@ function render(){
 /* ---------- events & boot ---------- */
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled)return;const f=A[el.dataset.act];if(f)f(el)});
 document.addEventListener('input',e=>{if(e.target.id==='nameIn')name=e.target.value;else if(e.target.id==='codeIn')codeVal=e.target.value});
+function wake(){
+  if(document.visibilityState!=='visible')return;
+  if(mode==='host'){
+    if(!peer||peer.destroyed)openHost();
+    else if(peer.disconnected){try{peer.reconnect()}catch(e){openHost()}}
+    persist();
+  }else if(mode==='guest'&&!stopped&&!(conn&&conn.open))guestConnect();
+}
+document.addEventListener('visibilitychange',wake);
+addEventListener('pageshow',wake);
+addEventListener('online',wake);
 document.addEventListener('keydown',e=>{if(e.key!=='Enter')return;if(e.target.id==='codeIn'){e.preventDefault();A.join()}else if(e.target.id==='nameIn'&&mode!=='home'){e.preventDefault();A.rename()}});
 if(typeof Peer==='undefined'&&window.peerjs)window.Peer=window.peerjs.Peer;
 if(typeof Peer==='undefined')setNet('err','연결 라이브러리를 불러오지 못했어요. 새로고침해 주세요.');
 else if(roomParam)startGuest(roomParam);
+else{const sv=savedHost();if(sv&&Date.now()-(+sv.t||0)<3*3600e3)startHost(sv)}
 render();
 }
 </script>
