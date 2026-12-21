@@ -265,7 +265,9 @@ let name=ls.get('yd-name')||'',codeVal='';
 let sel=null,lastSeq=null,ask=null,askT=null,seenDone=null;
 const KH=['1bfc48a9f8e24e584b6bc322be5ef26cf052e7ec75f1043b959ecdbb0c7a38a6','42fe5cc0fbeac6554c28bf2eafd58eed241678a7eaa8f92e95026565f7afdff9'];
 let lastSheet='';
-let unlocked=ls.get('yd-k')==='1',armed=null,pick=null;
+let unlockedFor=ls.get('yd-k')||'',soloKey='',armed=null,armedFor='',pick=null;
+const roomKey=()=>code?'r:'+code:soloKey;
+const unlocked=()=>!!roomKey()&&unlockedFor===roomKey();
 const BROKER=window.__YD_BROKER||'wss://broker.emqx.io:8084/mqtt';
 const TOP='yacht-dice-bagpad/v1/';
 const roomParam=(new URLSearchParams(location.search).get('room')||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,8);
@@ -307,7 +309,7 @@ function apply(idx,m){
       const first=S.rolls===0,h=first?noHold():S.held.slice(),d=first?blank():S.dice.slice();
       const r=new Uint32Array(5);crypto.getRandomValues(r);
       for(let i=0;i<5;i++)if(!h[i])d[i]=1+r[i]%6;
-      if(idx===0&&armed&&(mode==='host'||mode==='solo')){for(let i=0;i<5;i++)if(!h[i]&&armed[i])d[i]=armed[i];armed=null}
+      if(idx===0&&armed&&armedFor===roomKey()&&unlocked()&&(mode==='host'||mode==='solo')){for(let i=0;i<5;i++)if(!h[i]&&armed[i])d[i]=armed[i];armed=null}
       Object.assign(S,{dice:d,held:h,rolls:S.rolls+1,rollSeq:(S.rollSeq|0)+1});break;
     }
     case 'hold':{
@@ -399,7 +401,7 @@ const A={
     if(c.length<4){toast('방 코드를 확인해 주세요');return}
     ls.set('yd-name',clean(name));openRoom(c,false);
   },
-  solo(){mode='solo';myIdx=0;code='';S=fresh();S.players[0].name=clean(name)||'나';newGame(0);render()},
+  solo(){soloKey='s:'+genCode();armed=null;mode='solo';myIdx=0;code='';S=fresh();S.players[0].name=clean(name)||'나';newGame(0);render()},
   async copy(){try{await navigator.clipboard.writeText(inviteLink());toast('초대 링크를 복사했어요')}catch(e){toast('링크를 길게 눌러 복사해 주세요')}},
   async share(){try{await navigator.share({title:'요트 다이스',text:'요트 다이스 한 판 하자!',url:inviteLink()})}catch(e){}},
   rename(){const nm=clean(name);if(!nm)return;ls.set('yd-name',nm);act({t:'name',name:nm});toast('이름을 바꿨어요')},
@@ -427,7 +429,7 @@ const A={
   choose(el){if(!myTurn()||S.rolls<1)return;const id=el.dataset.cat;sel=sel===id?null:id;render()},
   dismiss(){seenDone=S.rollSeq;render()},
   pkset(el){const i=+el.dataset.i;pick[i]=(pick[i]+1)%7;el.textContent=pick[i]||'·';el.classList.toggle('set',!!pick[i])},
-  pkok(){document.querySelectorAll('.wc').forEach(c=>{pick[+c.dataset.i]=Math.max(0,Math.min(6,Math.round(c.scrollTop/40)))});armed=pick.some(Boolean)?pick.slice():null;pick=null;render()},
+  pkok(){armedFor=roomKey();document.querySelectorAll('.wc').forEach(c=>{pick[+c.dataset.i]=Math.max(0,Math.min(6,Math.round(c.scrollTop/40)))});armed=pick.some(Boolean)?pick.slice():null;pick=null;render()},
   pkno(){pick=null;render()}
 };
 
@@ -481,7 +483,7 @@ function tray(){
     dice+='<button class="die'+(h[i]?' held':'')+'" data-act="hold" data-i="'+i+'" style="left:'+x.toFixed(1)+'%;top:'+y.toFixed(1)+'%;rotate:'+rot+'deg"'+(canHold?'':' disabled')+' aria-pressed="'+!!h[i]+'" aria-label="주사위 '+(i+1)+' 눈 '+d[i]+(h[i]?' 고정됨':'')+'">'+dieSVG(d[i])+'</button>';
   }
   const msg=r>0?'':done?'게임이 끝났어요':myTurn()?'주사위를 굴려 주세요':(myIdx<0?'':esc(pName(S.turn))+'의 차례예요');
-  return '<div class="tray"><div class="inner"><div class="rack">'+[0,1,2,3,4].map(i=>'<i style="left:'+(3+i*19.2+.4).toFixed(1)+'cqw"></i>').join('')+'</div><div class="felt"></div><div class="feltmsg">'+msg+'</div></div><div class="dz">'+dice+'</div>'+(done?'':'<span class="left">'+(3-r)+'번 남음'+(armed&&myTurn()?'<i class="adot"></i>':'')+'</span>')+'</div>';
+  return '<div class="tray"><div class="inner"><div class="rack">'+[0,1,2,3,4].map(i=>'<i style="left:'+(3+i*19.2+.4).toFixed(1)+'cqw"></i>').join('')+'</div><div class="felt"></div><div class="feltmsg">'+msg+'</div></div><div class="dz">'+dice+'</div>'+(done?'':'<span class="left">'+(3-r)+'번 남음'+(armed&&armedFor===roomKey()&&myTurn()?'<i class="adot"></i>':'')+'</span>')+'</div>';
 }
 function controls(){
   const r=S.rolls|0,done=S.status==='done',me=myTurn();
@@ -575,13 +577,13 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 document.addEventListener('input',e=>{if(e.target.id==='nameIn')name=e.target.value;else if(e.target.id==='codeIn')codeVal=e.target.value});
 async function sha(t){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('yd:'+t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}
 const cx=$('#cx');
-async function tryKey(v){cx.value='';cx.hidden=true;v=String(v||'').trim().toLowerCase();if(!v)return;try{if(KH.includes(await sha(v))){unlocked=true;ls.set('yd-k','1');const c=document.querySelector('#tr .cap');if(c){c.classList.remove('ok');void c.offsetWidth;c.classList.add('ok');setTimeout(()=>c.classList.remove('ok'),1500)}}}catch(e){}}
+async function tryKey(v){cx.value='';cx.hidden=true;v=String(v||'').trim().toLowerCase();if(!v)return;try{if(KH.includes(await sha(v))){unlockedFor=roomKey();if(code)ls.set('yd-k',unlockedFor);const c=document.querySelector('#tr .cap');if(c){c.classList.remove('ok');void c.offsetWidth;c.classList.add('ok');setTimeout(()=>c.classList.remove('ok'),1500)}}}catch(e){}}
 cx.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();tryKey(cx.value)}else if(e.key==='Escape'){cx.value='';cx.hidden=true}});
 cx.addEventListener('blur',()=>setTimeout(()=>{if(!cx.hidden)tryKey(cx.value)},150));
 let lpT=null,lpFired=false;
 const LP={
   unlock:{ms:2000,ok:()=>mode==='host'||mode==='solo',run(){cx.hidden=false;cx.value='';cx.focus()}},
-  arm:{ms:650,ok:()=>unlocked&&(mode==='host'||mode==='solo')&&myTurn()&&!sel&&S.rolls<3,run(){pick=(armed||[0,0,0,0,0]).slice();render()}}
+  arm:{ms:650,ok:()=>unlocked()&&(mode==='host'||mode==='solo')&&myTurn()&&!sel&&S.rolls<3,run(){pick=(armed||[0,0,0,0,0]).slice();render()}}
 };
 document.addEventListener('pointerdown',e=>{
   const el=e.target.closest('[data-lp]');if(!el)return;const L=LP[el.dataset.lp];if(!L||!L.ok())return;
